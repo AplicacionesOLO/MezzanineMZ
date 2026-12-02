@@ -1,0 +1,9 @@
+# Credenciales: nunca al repositorio (es público)
+.env
+.env.*
+!.env.example
+agent/*.log
+node_modules/
+*.json.gz
+# Archivo original de trabajo
+Mezzanine.html

@@ -1,0 +1,22 @@
+﻿<#
+  Registra el agente de sincronización como tarea programada de Windows:
+  arranca al iniciar el equipo, corre en segundo plano y se reinicia si falla.
+  Ejecutar en PowerShell como administrador, en la máquina que queda encendida dentro de la red de OLO:
+
+    powershell -ExecutionPolicy Bypass -File agent\instalar-tarea.ps1
+    powershell -ExecutionPolicy Bypass -File agent\instalar-tarea.ps1 -Quitar
+#>
+param([switch]$Quitar, [string]$Nombre = 'MezzanineMZ-Sync')
+$ErrorActionPreference = 'Stop'
+if ($Quitar) { Unregister-ScheduledTask -TaskName $Nombre -Confirm:$false; "Tarea $Nombre eliminada."; return }
+
+$script = Join-Path $PSScriptRoot 'sync-agent.ps1'
+$log    = Join-Path $PSScriptRoot 'sync-agent.log'
+$arg    = "-NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -Command `"& '$script' *>> '$log'`""
+$action   = New-ScheduledTaskAction -Execute 'powershell.exe' -Argument $arg -WorkingDirectory $PSScriptRoot
+$trigger  = New-ScheduledTaskTrigger -AtStartup
+$settings = New-ScheduledTaskSettingsSet -RestartCount 999 -RestartInterval (New-TimeSpan -Minutes 1) -ExecutionTimeLimit ([TimeSpan]::Zero) -StartWhenAvailable -DontStopIfGoingOnBatteries -AllowStartIfOnBatteries
+$principal = New-ScheduledTaskPrincipal -UserId 'SYSTEM' -LogonType ServiceAccount -RunLevel Highest
+Register-ScheduledTask -TaskName $Nombre -Action $action -Trigger $trigger -Settings $settings -Principal $principal -Force | Out-Null
+Start-ScheduledTask -TaskName $Nombre
+"Tarea $Nombre registrada y en marcha. Registro: $log"

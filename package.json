@@ -1,0 +1,13 @@
+{
+  "name": "mezzanine-mz",
+  "version": "2.0.0",
+  "private": true,
+  "description": "Modelo 3D del Mezzanine MZ con datos en vivo del WMS (eFlow)",
+  "main": "server.js",
+  "scripts": {
+    "start": "node server.js"
+  },
+  "engines": {
+    "node": ">=18"
+  }
+}

@@ -1,0 +1,21 @@
+# Render Blueprint: servicio web Node (no static site) porque necesita recibir los datos del agente y transmitirlos en vivo.
+services:
+  - type: web
+    name: mezzanine-mz
+    runtime: node
+    plan: free               # se duerme sin tráfico; el agente lo despierta y reenvía la foto en cada ciclo
+    region: oregon
+    branch: main
+    buildCommand: echo "sin dependencias"
+    startCommand: node server.js
+    healthCheckPath: /healthz
+    autoDeploy: true
+    envVars:
+      - key: INGEST_TOKEN    # el mismo valor va en MZ_INGEST_TOKEN del agente
+        generateValue: true
+      - key: APP_USER        # opcional: usuario/clave para ver la página (vacío = pública)
+        sync: false
+      - key: APP_PASS
+        sync: false
+      - key: STALE_SEC
+        value: "300"
