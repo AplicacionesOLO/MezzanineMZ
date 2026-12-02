@@ -14,9 +14,19 @@ $script = Join-Path $PSScriptRoot 'sync-agent.ps1'
 $log    = Join-Path $PSScriptRoot 'sync-agent.log'
 $arg    = "-NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -Command `"& '$script' *>> '$log'`""
 $action   = New-ScheduledTaskAction -Execute 'powershell.exe' -Argument $arg -WorkingDirectory $PSScriptRoot
-$trigger  = New-ScheduledTaskTrigger -AtStartup
 $settings = New-ScheduledTaskSettingsSet -RestartCount 999 -RestartInterval (New-TimeSpan -Minutes 1) -ExecutionTimeLimit ([TimeSpan]::Zero) -StartWhenAvailable -DontStopIfGoingOnBatteries -AllowStartIfOnBatteries
-$principal = New-ScheduledTaskPrincipal -UserId 'SYSTEM' -LogonType ServiceAccount -RunLevel Highest
+$esAdmin = ([Security.Principal.WindowsPrincipal][Security.Principal.WindowsIdentity]::GetCurrent()).IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)
+if ($esAdmin) {
+  # Como servicio del sistema: corre al encender el equipo, aunque nadie inicie sesión
+  $trigger   = New-ScheduledTaskTrigger -AtStartup
+  $principal = New-ScheduledTaskPrincipal -UserId 'SYSTEM' -LogonType ServiceAccount -RunLevel Highest
+} else {
+  # Sin permisos de administrador: corre con el usuario actual al iniciar sesión
+  $yo = [Security.Principal.WindowsIdentity]::GetCurrent().Name
+  $trigger   = New-ScheduledTaskTrigger -AtLogOn -User $yo
+  $principal = New-ScheduledTaskPrincipal -UserId $yo -LogonType Interactive -RunLevel Limited
+  "Sin permisos de administrador: la tarea correrá con $yo mientras tenga la sesión iniciada."
+}
 Register-ScheduledTask -TaskName $Nombre -Action $action -Trigger $trigger -Settings $settings -Principal $principal -Force | Out-Null
 Start-ScheduledTask -TaskName $Nombre
 "Tarea $Nombre registrada y en marcha. Registro: $log"
