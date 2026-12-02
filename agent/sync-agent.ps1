@@ -1,22 +1,28 @@
 ﻿<#
-  Agente de sincronización Mezzanine MZ  (WMS eFlow / SQL Server  ->  Render)
+  Agente de sincronización Mezzanine MZ  (WMS eFlow / SQL Server  ->  Render)   v2: tiempo real
 
-  Corre DENTRO de la red de OLO (donde se alcanza el SQL Server 10.17.224.20),
-  consulta el WMS en modo solo lectura y envía la foto al servidor en Render.
-  No necesita instalar nada: usa System.Data.SqlClient de Windows / .NET.
+  Corre DENTRO de la red de OLO (donde se alcanza el SQL Server 10.17.224.20), lee el WMS
+  en modo solo lectura y envía los datos al servidor en Render:
+    - Cada segundo: lee las acciones "calientes" del mezzanine (las de hoy y las abiertas) y envía
+      solo las que cambiaron (nuevas, cambios de situación DISP -> ATEN -> TERM/PROB, cantidades, anuladas).
+    - Cada 30 s: ZP (artículo por ubicación); se envía solo si cambió.
+    - Cada 10 min (y al arrancar): foto completa de 31 días, picks de 90 días y usuarios, para corregir cualquier desfase.
+  No instala nada: usa System.Data.SqlClient de Windows / .NET.
 
   Uso:
-    powershell -ExecutionPolicy Bypass -File sync-agent.ps1            # ciclo continuo
-    powershell -ExecutionPolicy Bypass -File sync-agent.ps1 -Once      # una sola vuelta
+    powershell -ExecutionPolicy Bypass -File sync-agent.ps1                 # ciclo continuo
+    powershell -ExecutionPolicy Bypass -File sync-agent.ps1 -Once           # una foto completa y termina
     powershell -ExecutionPolicy Bypass -File sync-agent.ps1 -Once -DryRun -OutFile foto.json   # probar sin enviar
 
   Configuración (archivo .env, por defecto el de la carpeta padre):
     PRAC_PROD_CR_HOST, EPRAC_PROD_CR_USER, EPRAC_PROD_CR_PASS   conexión al WMS
-    MZ_SERVER_URL    p. ej. https://mezzaninemz.onrender.com
-    MZ_INGEST_TOKEN  el mismo valor que INGEST_TOKEN en Render
-    MZ_DB            base de datos (por defecto EFLOW_OLO)
-    MZ_INTERVAL_SEC  segundos entre consultas (por defecto 60)
-    MZ_DAYS          días de acciones que se envían (por defecto 31)
+    MZ_SERVER_URL     p. ej. https://mezzanine-mz.onrender.com
+    MZ_INGEST_TOKEN   el mismo valor que INGEST_TOKEN en Render
+    MZ_DB             base de datos (por defecto EFLOW_OLO)
+    MZ_TICK_MS        milisegundos entre lecturas de lo que cambia (por defecto 1000)
+    MZ_ZP_SEC         segundos entre lecturas de la ZP (por defecto 30)
+    MZ_FULL_SEC       segundos entre fotos completas (por defecto 600)
+    MZ_DAYS           días de acciones que se mantienen (por defecto 31)
 #>
 param(
   [string]$EnvFile = (Join-Path (Split-Path -Parent $PSScriptRoot) '.env'),
@@ -26,6 +32,8 @@ param(
 )
 $ErrorActionPreference = 'Stop'
 [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12
+[Net.ServicePointManager]::DefaultConnectionLimit = 8
+[Net.ServicePointManager]::Expect100Continue = $false
 Add-Type -AssemblyName System.Web
 $IC = [Globalization.CultureInfo]::InvariantCulture
 
@@ -34,8 +42,7 @@ function Read-EnvFile([string]$file) {
   if (Test-Path $file) {
     Get-Content $file | ForEach-Object { if ($_ -match '^\s*([A-Za-z_][A-Za-z0-9_]*)\s*=\s*(.*?)\s*$') { $h[$matches[1]] = $matches[2].Trim('"') } }
   }
-  # Las variables de entorno del sistema tienen prioridad
-  foreach ($k in 'PRAC_PROD_CR_HOST','EPRAC_PROD_CR_USER','EPRAC_PROD_CR_PASS','MZ_SERVER_URL','MZ_INGEST_TOKEN','MZ_DB','MZ_INTERVAL_SEC','MZ_DAYS') {
+  foreach ($k in 'PRAC_PROD_CR_HOST','EPRAC_PROD_CR_USER','EPRAC_PROD_CR_PASS','MZ_SERVER_URL','MZ_INGEST_TOKEN','MZ_DB','MZ_TICK_MS','MZ_ZP_SEC','MZ_FULL_SEC','MZ_DAYS') {
     $v = [Environment]::GetEnvironmentVariable($k); if ($v) { $h[$k] = $v }
   }
   return $h
@@ -43,131 +50,142 @@ function Read-EnvFile([string]$file) {
 $cfg = Read-EnvFile $EnvFile
 function Get-Cfg($k, $def) { if ($cfg.ContainsKey($k) -and $cfg[$k]) { $cfg[$k] } else { $def } }
 
-$DbHost   = Get-Cfg 'PRAC_PROD_CR_HOST' $null
-$DbUser   = Get-Cfg 'EPRAC_PROD_CR_USER' $null
-$DbPass   = Get-Cfg 'EPRAC_PROD_CR_PASS' $null
-$DbName   = Get-Cfg 'MZ_DB' 'EFLOW_OLO'
-$Server   = (Get-Cfg 'MZ_SERVER_URL' '').TrimEnd('/')
-$Token    = Get-Cfg 'MZ_INGEST_TOKEN' ''
-$Interval = [int](Get-Cfg 'MZ_INTERVAL_SEC' 60)
-$Days     = [int](Get-Cfg 'MZ_DAYS' 31)
+$DbHost  = Get-Cfg 'PRAC_PROD_CR_HOST' $null
+$DbUser  = Get-Cfg 'EPRAC_PROD_CR_USER' $null
+$DbPass  = Get-Cfg 'EPRAC_PROD_CR_PASS' $null
+$DbName  = Get-Cfg 'MZ_DB' 'EFLOW_OLO'
+$Server  = (Get-Cfg 'MZ_SERVER_URL' '').TrimEnd('/')
+$Token   = Get-Cfg 'MZ_INGEST_TOKEN' ''
+$TickMs  = [int](Get-Cfg 'MZ_TICK_MS' 1000)
+$ZpSec   = [int](Get-Cfg 'MZ_ZP_SEC' 30)
+$FullSec = [int](Get-Cfg 'MZ_FULL_SEC' 600)
+$Days    = [int](Get-Cfg 'MZ_DAYS' 31)
 if (-not $DbHost -or -not $DbUser -or -not $DbPass) { throw "Faltan PRAC_PROD_CR_HOST / EPRAC_PROD_CR_USER / EPRAC_PROD_CR_PASS en $EnvFile" }
 if (-not $DryRun -and (-not $Server -or -not $Token)) { throw "Faltan MZ_SERVER_URL / MZ_INGEST_TOKEN en $EnvFile (o use -DryRun)" }
 
 $ConnStr = "Server=$DbHost,1433;Database=$DbName;User ID=$DbUser;Password=$DbPass;Connection Timeout=15;ApplicationIntent=ReadOnly;Application Name=MezzanineMZ-sync"
 
 function Log($m) { Write-Host ('[' + (Get-Date).ToString('yyyy-MM-dd HH:mm:ss') + '] ' + $m) }
+function Now-Iso { (Get-Date).ToString('yyyy-MM-ddTHH:mm:ss', $IC) }
 
 # ------------------------------------------------------------------ Consultas (solo lectura)
-# Ubicaciones del mezzanine: MASCARA con formato MZ01-C001-N01-1 (MZ06 usa el prefijo interno 50MZ06, por eso se filtra por MASCARA)
-$MZ_MASK = "u.MASCARA LIKE 'MZ0[1-9]-C[0-9][0-9][0-9]-N[0-9][0-9]-[0-9]'"
+$MZ = "'MZ0[1-9]-C[0-9][0-9][0-9]-N[0-9][0-9]-[0-9]'"
 
-# ZP: artículo asignado a cada ubicación de picking (reemplaza el Excel ZP_MZ)
+# Acciones de trabajo que tocan el mezzanine (origen o destino), de cualquier tipo (PICK, UBCO, REPI, EXES…).
+# Fila: [id, tipo, situación, usuario, creación, atención, finalización, ubic. origen MZ, ubic. destino MZ,
+#        artículo, unidades origen (solicitadas), unidades destino (confirmadas), expedición, confirmación]
+$ROW_TYPES = 'nsssdddsssnnss'
+$FROM_MZ = @"
+FROM MONITORACCIONES m WITH (NOLOCK)
+LEFT JOIN ALMACENAMIENTOSUBICACIONES uo WITH (NOLOCK) ON uo.IDUBICACION = m.ORIGENIDUBICACION AND uo.IDALMACEN = m.ORIGENIDALMACEN
+LEFT JOIN ALMACENAMIENTOSUBICACIONES ud WITH (NOLOCK) ON ud.IDUBICACION = m.DESTINOIDUBICACION AND ud.IDALMACEN = m.DESTINOIDALMACEN
+"@
+# Huella de cada fila: si cambia cualquier dato que usa la página, cambia la huella
+$CKS = "BINARY_CHECKSUM(m.TPTRAB, m.TPTRSI, m.IDUSUARIO, m.FECHACREACION, m.FECHAATENCION, m.FECHAFINALIZACION, uo.MASCARA, ud.MASCARA, m.IDARTICULO, m.ORIGENUNIDADES, m.DESTINOUNIDADES, m.IDEXPEDICION, m.IDCONFIRMACION)"
+$SELECT_ROWS = @"
+SELECT m.IDACCION, m.TPTRAB, m.TPTRSI, m.IDUSUARIO, m.FECHACREACION, m.FECHAATENCION, m.FECHAFINALIZACION,
+       CASE WHEN uo.MASCARA LIKE $MZ THEN uo.MASCARA END,
+       CASE WHEN ud.MASCARA LIKE $MZ THEN ud.MASCARA END,
+       m.IDARTICULO, m.ORIGENUNIDADES, m.DESTINOUNIDADES, m.IDEXPEDICION, m.IDCONFIRMACION, $CKS
+$FROM_MZ
+"@
+$WHERE_MZ = "(uo.MASCARA LIKE $MZ OR ud.MASCARA LIKE $MZ)"
+# Foto completa: todo desde el piso de la ventana de días
+$SQL_ROWS = "$SELECT_ROWS WHERE m.IDACCION >= @floor AND $WHERE_MZ"
+# Cada segundo: solo id, situación y huella de lo "caliente" (liviano); luego se piden completas solo las que cambiaron
+$SQL_HOT = "SELECT m.IDACCION, m.TPTRSI, $CKS $FROM_MZ WHERE m.IDACCION >= @floor AND $WHERE_MZ"
+# Hora del servidor de base de datos (la de esta PC puede estar desfasada)
+$SQL_NOW = "SELECT CONVERT(varchar(19), GETDATE(), 126)"
+
+# Piso de la foto completa: primera acción creada dentro de la ventana de días
+$SQL_FLOOR_FULL = @"
+SELECT ISNULL(MIN(IDACCION), (SELECT MAX(IDACCION) FROM MONITORACCIONES)) FROM MONITORACCIONES WITH (NOLOCK)
+WHERE IDACCION > (SELECT MAX(IDACCION) - 600000 FROM MONITORACCIONES) AND FECHACREACION >= DATEADD(day, -@days, CAST(GETDATE() AS date))
+"@
+# Piso de la lectura de cada segundo: lo creado hoy y cualquier acción del MZ todavía abierta (DISP / ATEN / BLOQ)
+$SQL_FLOOR_HOT = @"
+DECLARE @hoy bigint, @abiertas bigint;
+SELECT @hoy = MIN(IDACCION) FROM MONITORACCIONES WITH (NOLOCK)
+WHERE IDACCION > (SELECT MAX(IDACCION) - 100000 FROM MONITORACCIONES) AND FECHACREACION >= CAST(GETDATE() AS date);
+SELECT @abiertas = MIN(m.IDACCION) FROM MONITORACCIONES m WITH (NOLOCK)
+LEFT JOIN ALMACENAMIENTOSUBICACIONES uo WITH (NOLOCK) ON uo.IDUBICACION = m.ORIGENIDUBICACION AND uo.IDALMACEN = m.ORIGENIDALMACEN
+LEFT JOIN ALMACENAMIENTOSUBICACIONES ud WITH (NOLOCK) ON ud.IDUBICACION = m.DESTINOIDUBICACION AND ud.IDALMACEN = m.DESTINOIDALMACEN
+WHERE m.TPTRSI IN ('DISP','ATEN','BLOQ') AND (uo.MASCARA LIKE $MZ OR ud.MASCARA LIKE $MZ);
+SELECT COALESCE(CASE WHEN @abiertas < @hoy THEN @abiertas ELSE @hoy END, @abiertas, @hoy, (SELECT MAX(IDACCION) FROM MONITORACCIONES));
+"@
+
+# ZP: artículo asignado a cada ubicación de picking del MZ
 $SQL_ZP = @"
-SELECT u.MASCARA AS loc, z.IDARTICULO AS id, ISNULL(g.DESCRIPCIONLARGA,'') AS d,
-       z.UNIDADESMAXIMASPICKING AS mx, z.UNIDADESMINIMASPICKING AS mn
+SELECT u.MASCARA, z.IDARTICULO, ISNULL(g.DESCRIPCIONLARGA,''), z.UNIDADESMAXIMASPICKING, z.UNIDADESMINIMASPICKING
 FROM ARTICULOSZONAPICKING z WITH (NOLOCK)
 JOIN ALMACENAMIENTOSUBICACIONES u WITH (NOLOCK) ON u.IDUBICACION = z.IDUBICACION AND u.IDALMACEN = z.IDALMACEN
 LEFT JOIN ARTICULOSGESTION g WITH (NOLOCK) ON g.IDARTICULO = z.IDARTICULO AND g.IDCOMPANIA = z.IDCOMPANIA
-WHERE $MZ_MASK
+WHERE u.MASCARA LIKE $MZ
 ORDER BY u.MASCARA, z.IDARTICULO
 "@
-
-# Picks de 90 días por artículo (clase ABC y expediciones)
+# Picks de 90 días por artículo: [artículo, expediciones, líneas, unidades confirmadas]
 $SQL_PK = @"
-SELECT m.IDARTICULO AS id, COUNT(DISTINCT m.IDEXPEDICION) AS e, COUNT(*) AS l, SUM(m.ORIGENUNIDADES) AS q
+SELECT m.IDARTICULO, COUNT(DISTINCT m.IDEXPEDICION), COUNT(*), SUM(ISNULL(m.DESTINOUNIDADES, m.ORIGENUNIDADES))
 FROM MONITORACCIONES m WITH (NOLOCK)
 JOIN ALMACENAMIENTOSUBICACIONES u WITH (NOLOCK) ON u.IDUBICACION = m.ORIGENIDUBICACION AND u.IDALMACEN = m.ORIGENIDALMACEN
-WHERE $MZ_MASK AND m.TPTRAB = 'PICK' AND m.TPTRSI = 'TERM'
+WHERE u.MASCARA LIKE $MZ AND m.TPTRAB = 'PICK' AND m.TPTRSI = 'TERM'
   AND m.FECHAFINALIZACION >= DATEADD(day, -90, CAST(GETDATE() AS date))
 GROUP BY m.IDARTICULO
 "@
-
-# Acciones de picking TERM/PROB del periodo (reemplaza el Excel Acciones_*_MZ)
-$SQL_ACC = @"
-SELECT m.IDACCION AS a, m.IDCONFIRMACION AS c, m.IDUSUARIO AS u, m.FECHAATENCION AS ta, m.FECHAFINALIZACION AS tf,
-       u.MASCARA AS loc, m.IDARTICULO AS art, m.ORIGENUNIDADES AS q, m.TPTRSI AS st, m.IDEXPEDICION AS ex
-FROM MONITORACCIONES m WITH (NOLOCK)
-JOIN ALMACENAMIENTOSUBICACIONES u WITH (NOLOCK) ON u.IDUBICACION = m.ORIGENIDUBICACION AND u.IDALMACEN = m.ORIGENIDALMACEN
-WHERE $MZ_MASK AND m.TPTRAB = 'PICK' AND m.TPTRSI IN ('TERM','PROB')
-  AND m.FECHAATENCION IS NOT NULL
-  AND m.FECHAATENCION >= DATEADD(day, -@days, CAST(GETDATE() AS date))
-ORDER BY m.FECHAATENCION, m.IDACCION
-"@
-
 # Nombres de usuarios (nunca se lee la columna de clave)
-$SQL_USERS = "SELECT IDUSUARIO AS id, NOMBRE AS n, APELLIDO AS a FROM USUARIOS WITH (NOLOCK)"
+$SQL_USERS = "SELECT IDUSUARIO, NOMBRE, APELLIDO FROM USUARIOS WITH (NOLOCK)"
 
-function Invoke-Query([System.Data.SqlClient.SqlConnection]$cn, [string]$sql, [hashtable]$params) {
-  $cmd = $cn.CreateCommand(); $cmd.CommandTimeout = 120; $cmd.CommandText = $sql
-  if ($params) { foreach ($k in $params.Keys) { [void]$cmd.Parameters.AddWithValue('@' + $k, $params[$k]) } }
-  $dt = New-Object System.Data.DataTable
-  $rd = $cmd.ExecuteReader(); try { $dt.Load($rd) } finally { $rd.Close() }
-  return ,$dt
+# ------------------------------------------------------------------ Base de datos
+$script:cn = $null
+function Get-Conn {
+  if ($script:cn -and $script:cn.State -eq 'Open') { return $script:cn }
+  if ($script:cn) { try { $script:cn.Dispose() } catch {} }
+  $script:cn = New-Object System.Data.SqlClient.SqlConnection $ConnStr
+  $script:cn.Open()
+  return $script:cn
 }
+function Close-Conn { if ($script:cn) { try { $script:cn.Dispose() } catch {}; $script:cn = $null } }
+function New-Cmd([string]$sql, [hashtable]$params) {
+  $cmd = (Get-Conn).CreateCommand(); $cmd.CommandTimeout = 60; $cmd.CommandText = $sql
+  if ($params) { foreach ($k in $params.Keys) { [void]$cmd.Parameters.AddWithValue('@' + $k, $params[$k]) } }
+  return $cmd
+}
+function Get-Scalar([string]$sql, [hashtable]$params) { return (New-Cmd $sql $params).ExecuteScalar() }
 
-# ------------------------------------------------------------------ JSON compacto
-# Convierte la tabla a un arreglo JSON de filas. $types: una letra por columna (s = texto, n = número, d = fecha)
-function Rows-ToJson([System.Data.DataTable]$dt, [string]$types) {
-  $sb = New-Object System.Text.StringBuilder ($dt.Rows.Count * 64)
-  $nc = $types.Length
+# Convierte una fila a JSON. $types: una letra por columna (s = texto, n = número, d = fecha)
+function Row-Json([object[]]$row, [string]$types) {
+  $sb = New-Object System.Text.StringBuilder 160
   [void]$sb.Append('[')
-  for ($ri = 0; $ri -lt $dt.Rows.Count; $ri++) {
-    if ($ri) { [void]$sb.Append(',') }
-    [void]$sb.Append('[')
-    $row = $dt.Rows[$ri].ItemArray
-    for ($i = 0; $i -lt $nc; $i++) {
-      if ($i) { [void]$sb.Append(',') }
-      $v = $row[$i]
-      if ($v -is [DBNull]) { [void]$sb.Append('null'); continue }
-      switch ($types[$i]) {
-        's' { [void]$sb.Append('"').Append([System.Web.HttpUtility]::JavaScriptStringEncode(([string]$v).Trim())).Append('"') }
-        'n' { [void]$sb.Append(([double]$v).ToString('R', $IC)) }
-        'd' { [void]$sb.Append('"').Append(([datetime]$v).ToString('yyyy-MM-ddTHH:mm:ss', $IC)).Append('"') }
-      }
+  for ($i = 0; $i -lt $types.Length; $i++) {
+    if ($i) { [void]$sb.Append(',') }
+    $v = $row[$i]
+    if ($v -is [DBNull] -or $null -eq $v) { [void]$sb.Append('null'); continue }
+    switch ($types[$i]) {
+      's' { [void]$sb.Append('"').Append([System.Web.HttpUtility]::JavaScriptStringEncode(([string]$v).Trim())).Append('"') }
+      'n' { [void]$sb.Append(([double]$v).ToString('R', $IC)) }
+      'd' { [void]$sb.Append('"').Append(([datetime]$v).ToString('yyyy-MM-ddTHH:mm:ss', $IC)).Append('"') }
     }
-    [void]$sb.Append(']')
   }
   [void]$sb.Append(']')
   return $sb.ToString()
 }
-
-function Get-Snapshot {
-  $cn = New-Object System.Data.SqlClient.SqlConnection $ConnStr
-  $cn.Open()
+# Lee una consulta y devuelve una lista de [id, json, situación] (para acciones) o solo json (otras tablas)
+function Read-Rows([string]$sql, [hashtable]$params, [string]$types, [switch]$Actions) {
+  $out = New-Object System.Collections.Generic.List[object]
+  $rd = (New-Cmd $sql $params).ExecuteReader()
   try {
-    $t0 = Get-Date
-    $zp    = Invoke-Query $cn $SQL_ZP
-    $pk    = Invoke-Query $cn $SQL_PK
-    $acc   = Invoke-Query $cn $SQL_ACC @{ days = $Days }
-    $users = Invoke-Query $cn $SQL_USERS
-    $ms = [int]((Get-Date) - $t0).TotalMilliseconds
-  } finally { $cn.Close() }
-
-  $body = '"days":' + $Days +
-    ',"zp":'    + (Rows-ToJson $zp    'sssnn') +       # [ubicación, artículo, descripción, máx, mín]
-    ',"pk":'    + (Rows-ToJson $pk    'snnn') +        # [artículo, expediciones, líneas, unidades]
-    ',"users":' + (Rows-ToJson $users 'sss') +         # [id, nombre, apellido]
-    ',"acc":'   + (Rows-ToJson $acc   'sssddssnss')    # [acción, confirmación, usuario, atención, finalización, ubicación, artículo, cantidad, situación, expedición]
-  $sha = [System.Security.Cryptography.SHA256]::Create()
-  $hash = -join ($sha.ComputeHash([Text.Encoding]::UTF8.GetBytes($body)) | ForEach-Object { $_.ToString('x2') })
-  $now = (Get-Date).ToString('yyyy-MM-ddTHH:mm:ss', $IC)
-  $json = '{"v":"' + $now + '","gen":"' + $now + '","src":"' + $DbName + '","hash":"' + $hash + '",' + $body + '}'
-  return [pscustomobject]@{ json = $json; hash = $hash; ms = $ms; n = "zp=$($zp.Rows.Count) pk=$($pk.Rows.Count) users=$($users.Rows.Count) acc=$($acc.Rows.Count)" }
+    $vals = New-Object object[] $rd.FieldCount
+    while ($rd.Read()) {
+      [void]$rd.GetValues($vals)
+      $j = Row-Json $vals $types
+      if ($Actions) { $out.Add(@([long]$vals[0], $j, [string]$vals[2], [int]$vals[14])) } else { $out.Add($j) }
+    }
+  } finally { $rd.Close() }
+  return ,$out
 }
+function Join-Json($list) { return '[' + [string]::Join(',', [string[]]$list.ToArray()) + ']' }
 
 # ------------------------------------------------------------------ Envío
-function Invoke-Post([string]$url, [byte[]]$bytes, [bool]$gzip) {
-  $req = [System.Net.HttpWebRequest]::Create($url)
-  $req.Method = 'POST'; $req.Timeout = 120000; $req.ReadWriteTimeout = 120000
-  $req.ContentType = 'application/json'
-  $req.Headers.Add('Authorization', 'Bearer ' + $Token)
-  if ($gzip) { $req.Headers.Add('Content-Encoding', 'gzip') }
-  $req.ContentLength = $bytes.Length
-  $s = $req.GetRequestStream(); $s.Write($bytes, 0, $bytes.Length); $s.Close()
-  $resp = $req.GetResponse()
-  try { $sr = New-Object IO.StreamReader($resp.GetResponseStream()); return ($sr.ReadToEnd() | ConvertFrom-Json) } finally { $resp.Close() }
-}
 function Compress-Gzip([string]$text) {
   $raw = [Text.Encoding]::UTF8.GetBytes($text)
   $ms = New-Object IO.MemoryStream
@@ -175,23 +193,141 @@ function Compress-Gzip([string]$text) {
   $gz.Write($raw, 0, $raw.Length); $gz.Close()
   return ,$ms.ToArray()
 }
-
-function Invoke-Cycle {
-  $snap = Get-Snapshot
-  Log ("WMS leído en " + $snap.ms + " ms (" + $snap.n + ")")
-  if ($OutFile) { [IO.File]::WriteAllText($OutFile, $snap.json, (New-Object Text.UTF8Encoding($false))); Log "Foto guardada en $OutFile" }
-  if ($DryRun) { return }
-  # Pregunta primero si el servidor ya tiene esta misma foto (ahorra subir varios MB sin cambios)
-  $need = (Invoke-Post ($Server + '/api/ping') ([Text.Encoding]::UTF8.GetBytes('{"hash":"' + $snap.hash + '"}')) $false).need
-  if (-not $need) { Log 'Sin cambios; servidor al día.'; return }
-  $gz = Compress-Gzip $snap.json
-  $r = Invoke-Post ($Server + '/api/ingest') $gz $true
-  Log ("Foto enviada (" + [math]::Round($gz.Length / 1KB) + " KB comprimidos). ok=" + $r.ok)
+function Invoke-Post([string]$path, [string]$json) {
+  $bytes = if ($json.Length -gt 20000) { Compress-Gzip $json } else { [Text.Encoding]::UTF8.GetBytes($json) }
+  $req = [System.Net.HttpWebRequest]::Create($Server + $path)
+  $req.Method = 'POST'; $req.Timeout = 60000; $req.ReadWriteTimeout = 60000; $req.KeepAlive = $true
+  $req.ContentType = 'application/json'
+  $req.Headers.Add('Authorization', 'Bearer ' + $Token)
+  if ($json.Length -gt 20000) { $req.Headers.Add('Content-Encoding', 'gzip') }
+  $req.ContentLength = $bytes.Length
+  $s = $req.GetRequestStream(); $s.Write($bytes, 0, $bytes.Length); $s.Close()
+  $resp = $req.GetResponse()
+  try { $sr = New-Object IO.StreamReader($resp.GetResponseStream()); return ($sr.ReadToEnd() | ConvertFrom-Json) } finally { $resp.Close() }
 }
 
-Log "Agente Mezzanine MZ: $DbHost/$DbName -> $(if($DryRun){'(sin enviar)'}else{$Server}) cada $Interval s, $Days días de acciones."
-do {
-  try { Invoke-Cycle }
-  catch { Log ("ERROR: " + $_.Exception.Message) ; if ($Once) { exit 1 } }
-  if (-not $Once) { Start-Sleep -Seconds $Interval }
-} while (-not $Once)
+# ------------------------------------------------------------------ Estado del agente
+$script:rows   = New-Object 'System.Collections.Generic.Dictionary[long,string]'  # id -> json de lo que tiene el servidor
+$script:cks    = New-Object 'System.Collections.Generic.Dictionary[long,int]'     # id -> huella de esa fila
+$script:baseId = $null
+$script:zpJson = $null
+$script:hotFloor = $null
+$script:lastFull = [datetime]::MinValue
+$script:lastZp = [datetime]::MinValue
+$script:lastFloor = [datetime]::MinValue
+$script:needFull = $true
+$script:tickStats = New-Object System.Collections.Generic.List[int]
+
+function Send-Full {
+  $t0 = Get-Date
+  $floor = [long](Get-Scalar $SQL_FLOOR_FULL @{ days = $Days })
+  $acts = Read-Rows $SQL_ROWS @{ floor = $floor } $ROW_TYPES -Actions
+  $zp = Read-Rows $SQL_ZP $null 'sssnn'
+  $pk = Read-Rows $SQL_PK $null 'snnn'
+  $us = Read-Rows $SQL_USERS $null 'sss'
+  $ms = [int]((Get-Date) - $t0).TotalMilliseconds
+  $dbNow = [string](Get-Scalar $SQL_NOW $null)
+  $dict = New-Object 'System.Collections.Generic.Dictionary[long,string]'
+  $cks  = New-Object 'System.Collections.Generic.Dictionary[long,int]'
+  $list = New-Object System.Collections.Generic.List[string]
+  foreach ($a in $acts) { if ($a[2] -ne 'ANUL') { $dict[$a[0]] = $a[1]; $cks[$a[0]] = $a[3]; $list.Add($a[1]) } }
+  $baseId = (Get-Date).ToString('yyyyMMddHHmmssfff', $IC)
+  $zpJ = Join-Json $zp; $pkJ = Join-Json $pk; $usJ = Join-Json $us
+  $json = '{"baseId":"' + $baseId + '","gen":"' + $dbNow + '","src":"' + $DbName + '","days":' + $Days +
+          ',"zp":' + $zpJ + ',"pk":' + $pkJ + ',"users":' + $usJ + ',"rows":' + (Join-Json $list) + '}'
+  Log ("Foto completa: WMS leído en $ms ms (acciones=" + $list.Count + " zp=" + $zp.Count + " pk=" + $pk.Count + " usuarios=" + $us.Count + ")")
+  if ($OutFile) { [IO.File]::WriteAllText($OutFile, $json, (New-Object Text.UTF8Encoding($false))); Log "Guardada en $OutFile" }
+  if (-not $DryRun) {
+    $r = Invoke-Post '/api/full' $json
+    if (-not $r.ok) { throw "El servidor rechazó la foto completa" }
+    Log ("Foto completa enviada (" + [math]::Round($json.Length / 1KB) + " KB sin comprimir).")
+  }
+  $script:rows = $dict; $script:cks = $cks; $script:baseId = $baseId; $script:zpJson = $zpJ; $script:pkJson = $pkJ; $script:usJson = $usJ
+  $script:lastFull = Get-Date; $script:lastZp = Get-Date; $script:needFull = $false
+  $script:lastFloor = [datetime]::MinValue
+}
+
+# Cada segundo revisa lo caliente (hoy y abiertas). Con -Reconcile revisa los 31 días completos comparando huellas:
+# corrige cualquier fila vieja que haya cambiado, quita las que salieron de la ventana y refresca picks 90 días y usuarios.
+function Send-Tick([switch]$Reconcile) {
+  $now = Get-Date
+  if (($now - $script:lastFloor).TotalSeconds -ge 30 -or $null -eq $script:hotFloor) {
+    $script:hotFloor = [long](Get-Scalar $SQL_FLOOR_HOT $null); $script:lastFloor = $now
+  }
+  $floor = if ($Reconcile) { [long](Get-Scalar $SQL_FLOOR_FULL @{ days = $Days }) } else { $script:hotFloor }
+  $seen = if ($Reconcile) { New-Object 'System.Collections.Generic.HashSet[long]' } else { $null }
+  $dbNow = [string](Get-Scalar $SQL_NOW $null)
+  # 1) Huellas de lo caliente: solo 3 columnas por fila
+  $up = New-Object System.Collections.Generic.List[string]
+  $rm = New-Object System.Collections.Generic.List[string]
+  $pendingUp = @{}; $pendingRm = @{}; $pendingCks = @{}
+  $changed = New-Object System.Collections.Generic.List[long]
+  $rd = (New-Cmd $SQL_HOT @{ floor = $floor }).ExecuteReader()
+  try {
+    while ($rd.Read()) {
+      $id = $rd.GetInt64(0); $st = if ($rd.IsDBNull(1)) { '' } else { $rd.GetString(1).Trim() }; $ck = $rd.GetInt32(2)
+      if ($seen) { [void]$seen.Add($id) }
+      if ($st -eq 'ANUL') { if ($script:rows.ContainsKey($id)) { $rm.Add([string]$id); $pendingRm[$id] = 1 } }
+      else { $old = 0; if (-not $script:cks.TryGetValue($id, [ref]$old) -or $old -ne $ck) { $changed.Add($id) } }
+    }
+  } finally { $rd.Close() }
+  # 2) Filas completas solo de las que cambiaron (por lotes)
+  for ($i = 0; $i -lt $changed.Count; $i += 500) {
+    $ids = [string]::Join(',', ($changed.GetRange($i, [math]::Min(500, $changed.Count - $i)).ToArray() | ForEach-Object { [string]$_ }))
+    $acts = Read-Rows "$SELECT_ROWS WHERE m.IDACCION IN ($ids) AND $WHERE_MZ" $null $ROW_TYPES -Actions
+    foreach ($a in $acts) {
+      if ($a[2] -eq 'ANUL') { if ($script:rows.ContainsKey($a[0])) { $rm.Add([string]$a[0]); $pendingRm[$a[0]] = 1 } }
+      else { $up.Add($a[1]); $pendingUp[$a[0]] = $a[1]; $pendingCks[$a[0]] = $a[3] }
+    }
+  }
+  $extra = ''; $newZp = $null; $pkJ = $null; $usJ = $null
+  if ($Reconcile) {
+    # Filas que el servidor tiene pero ya no están en la ventana de días (o se borraron): quitarlas
+    foreach ($k in @($script:rows.Keys)) { if (-not $seen.Contains($k) -and -not $pendingRm.ContainsKey($k)) { $rm.Add([string]$k); $pendingRm[$k] = 1 } }
+    $pkJ = Join-Json (Read-Rows $SQL_PK $null 'snnn'); if ($pkJ -ne $script:pkJson) { $extra += ',"pk":' + $pkJ }
+    $usJ = Join-Json (Read-Rows $SQL_USERS $null 'sss'); if ($usJ -ne $script:usJson) { $extra += ',"users":' + $usJ }
+  }
+  $zpPart = $extra
+  if (($now - $script:lastZp).TotalSeconds -ge $ZpSec) {
+    $script:lastZp = $now
+    $zj = Join-Json (Read-Rows $SQL_ZP $null 'sssnn')
+    if ($zj -ne $script:zpJson) { $zpPart += ',"zp":' + $zj; $newZp = $zj; Log 'La ZP cambió en el WMS.' }
+  }
+  $json = '{"baseId":"' + $script:baseId + '","gen":"' + $dbNow + '","up":' + (Join-Json $up) + ',"rm":[' + [string]::Join(',', [string[]]$rm.ToArray()) + ']' + $zpPart + '}'
+  if ($DryRun) { return }
+  $r = Invoke-Post '/api/delta' $json
+  if ($r.need -eq 'full') { Log 'El servidor pidió una foto completa (se reinició o cambió de versión).'; $script:needFull = $true; return }
+  # Confirmado por el servidor: actualizar lo que sabemos que tiene
+  foreach ($k in $pendingUp.Keys) { $script:rows[$k] = $pendingUp[$k]; $script:cks[$k] = $pendingCks[$k] }
+  foreach ($k in $pendingRm.Keys) { [void]$script:rows.Remove($k); [void]$script:cks.Remove($k) }
+  $script:tickStats.Add([int]((Get-Date) - $now).TotalMilliseconds)
+  if ($script:tickStats.Count -ge 60) { $s = ($script:tickStats | Measure-Object -Average -Maximum); Log ("Ritmo: 60 lecturas, promedio " + [int]$s.Average + " ms, máximo " + $s.Maximum + " ms por lectura."); $script:tickStats.Clear() }
+  if ($newZp) { $script:zpJson = $newZp }
+  if ($Reconcile) {
+    $script:pkJson = $pkJ; $script:usJson = $usJ; $script:lastFull = Get-Date
+    Log ("Conciliación de $Days días en " + [int]((Get-Date) - $now).TotalMilliseconds + " ms: " + $up.Count + " filas corregidas, " + $rm.Count + " quitadas.")
+  } elseif ($up.Count -or $rm.Count) { Log ("Cambios enviados: " + $up.Count + " acciones nuevas o modificadas, " + $rm.Count + " quitadas/anuladas.") }
+}
+
+# ------------------------------------------------------------------ Ciclo
+Log "Agente Mezzanine MZ v2: $DbHost/$DbName -> $(if($DryRun){'(sin enviar)'}else{$Server}); cambios cada $TickMs ms, ZP cada $ZpSec s, foto completa cada $FullSec s, $Days días."
+$sw = New-Object System.Diagnostics.Stopwatch
+$fallos = 0
+while ($true) {
+  $sw.Restart()
+  try {
+    if ($script:needFull) { Send-Full }
+    elseif (-not $Once) { Send-Tick -Reconcile:(((Get-Date) - $script:lastFull).TotalSeconds -ge $FullSec) }
+    if ($fallos) { Log "Conexión recuperada después de $fallos intentos fallidos."; $fallos = 0 }
+  } catch {
+    $fallos++
+    if ($fallos -le 3 -or $fallos % 60 -eq 0) { Log ("ERROR ($fallos): " + $_.Exception.Message) }
+    Close-Conn
+    if ($Once) { exit 1 }
+    Start-Sleep -Milliseconds ([math]::Min(10000, 1000 * $fallos))   # espera creciente si la red o la base no responden
+    continue
+  }
+  if ($Once) { break }
+  $rest = $TickMs - [int]$sw.ElapsedMilliseconds
+  if ($rest -gt 0) { Start-Sleep -Milliseconds $rest }
+}

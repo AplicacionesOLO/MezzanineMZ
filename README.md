@@ -9,21 +9,27 @@ se leen directamente del WMS (eFlow, SQL Server `EFLOW_OLO`); ya no se cargan ar
  Red de OLO                                   Render (internet)                Navegador
 ┌──────────────────────────┐   HTTPS POST   ┌───────────────────────┐  SSE   ┌──────────────┐
 │ SQL Server 10.17.224.20  │◀── agent/ ────▶│ server.js (Node)      │──────▶│ index.html   │
-│ EFLOW_OLO (solo lectura) │ sync-agent.ps1 │ /api/ingest  /api/ping │ fetch │ (modelo 3D)  │
-└──────────────────────────┘  cada 60 s      │ /api/snapshot /stream │◀──────│              │
+│ EFLOW_OLO (solo lectura) │ sync-agent.ps1 │ /api/full  /api/delta  │ fetch │ (modelo 3D)  │
+└──────────────────────────┘  cada 1 s       │ /api/snapshot /stream │◀──────│              │
                                              └───────────────────────┘        └──────────────┘
 ```
 
 El SQL Server está en una IP privada, así que Render no puede conectarse a él. El **agente** corre en una máquina
-dentro de la red, consulta el WMS cada 60 s y envía la foto (≈600 KB comprimidos) solo cuando cambió.
-El servidor avisa a las páginas abiertas por SSE y estas se actualizan solas.
+dentro de la red y **cada segundo** lee las acciones del mezzanine de hoy y las abiertas (DISP/ATEN/BLOQ). Para no cargar la base,
+primero compara una huella (`BINARY_CHECKSUM`) de cada fila (~70 ms) y solo pide completas las que cambiaron; envía únicamente esas diferencias.
+Cada 30 s revisa la ZP y cada 10 min concilia los 31 días completos (picks de 90 días y usuarios incluidos). El servidor reenvía cada cambio
+al instante por SSE. La hora de lectura es la del servidor SQL. Si el agente deja de reportar más de 10 s, la página muestra un aviso rojo.
+
+**Acciones incluidas:** todos los tipos de trabajo que tocan una ubicación del MZ (origen o destino: PICK, UBCO, EXES, REPI…) y todas las
+situaciones salvo ANUL. El simulador y la animación usan PICK/EXES finalizadas (TERM/PROB) con las **unidades confirmadas** (`DESTINOUNIDADES`);
+el panel *Trabajo en el mezzanine* muestra además lo que está en curso (ATEN) y pendiente (DISP).
 
 ## Datos que se leen (tablas de `EFLOW_OLO`)
 
 | Dato en la página | Antes (Excel) | Ahora (WMS) |
 |---|---|---|
 | ZP: artículo por ubicación, máx./mín. | `ZP_MZ_*.xlsx` | `ARTICULOSZONAPICKING` + `ALMACENAMIENTOSUBICACIONES.MASCARA` + `ARTICULOSGESTION.DESCRIPCIONLARGA` |
-| Acciones de picking (simulador, animación, mapa de calor) | `Acciones_*_MZ.xlsx` / carpeta de Drive | `MONITORACCIONES` (`TPTRAB='PICK'`, `TPTRSI` TERM/PROB, últimos `MZ_DAYS` días) |
+| Acciones de trabajo del MZ (panel en vivo, simulador, animación, mapa de calor) | `Acciones_*_MZ.xlsx` / carpeta de Drive | `MONITORACCIONES` (origen o destino en el MZ, todos los tipos y situaciones salvo ANUL, últimos `MZ_DAYS` días + abiertas) |
 | Expediciones 90 días y clase ABC | incluido en la página | `MONITORACCIONES` (PICK TERM, 90 días); A ≤ 50 % acumulado, B ≤ 80 %, C resto |
 | Nombres de usuarios | incluido en la página | `USUARIOS` (solo id, nombre y apellido) |
 

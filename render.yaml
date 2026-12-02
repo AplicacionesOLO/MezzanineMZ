@@ -3,7 +3,7 @@ services:
   - type: web
     name: mezzanine-mz
     runtime: node
-    plan: free               # se duerme sin tráfico; el agente lo despierta y reenvía la foto en cada ciclo
+    plan: free               # el agente envía cada segundo, así que no se duerme
     region: oregon
     branch: main
     buildCommand: echo "sin dependencias"
@@ -18,4 +18,4 @@ services:
       - key: APP_PASS
         sync: false
       - key: STALE_SEC
-        value: "300"
+        value: "15"
