@@ -428,6 +428,7 @@ body.tb-off #topbar{display:none}
 .cmpt td.best{color:var(--olo-teal);font-weight:700}
 .cmpt tr.sep th{text-align:left;color:var(--ink);font-weight:700;padding-top:10px;border-bottom:2px solid var(--line)}
 .trt tr.proy td,.trt tr.curso td{color:var(--muted)}.trt tr.proy td b,.trt tr.curso td b{color:var(--olo-green)}.trt th small{color:var(--olo-orange);font-weight:600}
+.sqv{grid-column:2/-1;margin-top:6px;font-size:12px}.sqv .lblx{display:flex;align-items:center;gap:6px}
 .chip{display:inline-block;font-size:11px;font-weight:600;padding:0 5px;border-radius:3px;margin-right:4px;color:#fff;vertical-align:1px}
 @media (max-width:760px){
   #detail{top:auto;height:55%;width:auto;left:14px}
@@ -542,7 +543,7 @@ body.tb-off #topbar{display:none}
     <div id="sim">
       <h2>Simulación de picking</h2>
       <ol class="steps">
-        <li><b>Secuencia actual</b><span id="sqA">—</span><label class="upl sm"><input type="file" id="sqAFile" accept=".xlsx,.xls,.csv"><span>Cargar otra</span></label></li>
+        <li><b>Secuencia actual</b><span id="sqA">—</span><label class="upl sm"><input type="file" id="sqAFile" accept=".xlsx,.xls,.csv"><span>Cargar otra</span></label><div class="sqv"><label class="lblx">Vigente desde <input type="date" id="sqDesde" class="inl" style="width:auto"></label><p class="note" id="sqVig" style="margin:6px 0 0"></p></div></li>
         <li><b>Acciones del periodo</b><span id="accStep"></span><span class="dv ok" style="font-size:12px">En vivo del WMS</span></li>
         <li><b>Secuencia propuesta</b><span id="sqP">Pendiente</span><label class="upl sm"><input type="file" id="sqPFile" accept=".xlsx,.xls,.csv"><span>Cargar</span></label></li>
       </ol>
@@ -1117,11 +1118,27 @@ document.getElementById('zDl').addEventListener('click',async()=>{
 });
 
 // ===== Simulación: secuencias de picking =====
-const SEQ={actual:{name:'SECUENCIA_DE_PICKING.xlsx',rows:[
+// Secuencias con fecha de vigencia: cada día se simula con la secuencia vigente ese día
+let SEQV=[{d:'2026-01-01',name:'SECUENCIA_DE_PICKING.xlsx',rows:[
   {seq:1,orden:'ZI',r1:'MZ01',ci1:1,cf1:27,r2:'MZ02',ci2:1,cf2:35,multi:'C'},
   {seq:2,orden:'ZI',r1:'MZ03',ci1:35,cf1:1,r2:'MZ04',ci2:35,cf2:1,multi:'C'},
   {seq:3,orden:'ZI',r1:'MZ05',ci1:1,cf1:35,r2:'MZ06',ci2:1,cf2:35,multi:'C'},
-  {seq:4,orden:'ZI',r1:'MZ07',ci1:35,cf1:1,r2:'MZ08',ci2:35,cf2:1,multi:'C'}]},prop:null};
+  {seq:4,orden:'ZI',r1:'MZ07',ci1:35,cf1:1,r2:'MZ08',ci2:35,cf2:1,multi:'C'}]},
+  {d:'2026-12-07',name:'SECUENCIA_DE_PICKING_SLOW-FAST.xlsx',rows:[
+  {seq:1,orden:'ZI',r1:'MZ01',ci1:16,cf1:27,r2:'MZ02',ci2:20,cf2:36,multi:'C'},
+  {seq:2,orden:'ZI',r1:'MZ03',ci1:36,cf1:20,r2:'MZ04',ci2:36,cf2:20,multi:'C'},
+  {seq:3,orden:'ZI',r1:'MZ05',ci1:20,cf1:36,r2:'MZ06',ci2:20,cf2:36,multi:'C'},
+  {seq:4,orden:'ZI',r1:'MZ07',ci1:36,cf1:20,r2:'MZ08',ci2:39,cf2:20,multi:'C'},
+  {seq:5,orden:'ZI',r1:'MZ01',ci1:15,cf1:1,r2:'MZ02',ci2:19,cf2:1,multi:'C'},
+  {seq:6,orden:'ZI',r1:'MZ03',ci1:1,cf1:19,r2:'MZ04',ci2:1,cf2:19,multi:'C'},
+  {seq:7,orden:'ZI',r1:'MZ05',ci1:19,cf1:1,r2:'MZ06',ci2:19,cf2:1,multi:'C'},
+  {seq:8,orden:'ZI',r1:'MZ07',ci1:1,cf1:19,r2:'MZ08',ci2:1,cf2:19,multi:'C'}]}];
+const SEQ={actual:{name:SEQV[SEQV.length-1].name,rows:SEQV[SEQV.length-1].rows},prop:null};
+function seqvAdd(d,name,rows){SEQV=SEQV.filter(v=>v.d!==d);SEQV.push({d,name,rows});SEQV.sort((a,b)=>a.d.localeCompare(b.d));const L=SEQV[SEQV.length-1];SEQ.actual={name:L.name,rows:L.rows};}
+function seqVerForDay(dy){const iso=dayISO(dy);let v=null;for(const x of SEQV){if(x.d<=iso)v=x;else break;}return v||SEQV[0];}
+function seqvRender(){const el=document.getElementById('sqVig');if(!el)return;const f=x=>x.slice(8,10)+'-'+x.slice(5,7)+'-'+x.slice(2,4);
+  el.innerHTML='<b>Vigencia por fecha</b> (la simulación usa la secuencia vigente de cada día):<br>'+SEQV.map((v,i)=>{const nx=SEQV[i+1];let hasta='';if(nx){const t=new Date(nx.d+'T00:00:00Z');t.setUTCDate(t.getUTCDate()-1);hasta=t.toISOString().slice(0,10);}
+    return '• '+esc(v.name)+' ('+v.rows.length+' tramos): '+(i===0?'hasta '+f(hasta):'del '+f(v.d)+(hasta?' al '+f(hasta):' en adelante'));}).join('<br>');}
 let routeMode='off', routeGroup=null, routeInfo={};
 const bayAt=(r,c)=>bays.find(b=>b.code===r&&b.col===c);
 function nearestBay(r,c,toward){for(let k=0;k<40;k++){const b=bayAt(r,c+k*toward);if(b)return b;}return null;}
@@ -1147,10 +1164,17 @@ function routePath(rows){
   let len=0;for(let i=1;i<pts.length;i++)len+=Math.hypot(pts[i][0]-pts[i-1][0],pts[i][1]-pts[i-1][1]);
   return {pts,tram,len};
 }
+// Zona de cada tramo de la secuencia: rápida (FAST), lenta (SLOW) o mixta si cruza ambas
+const RZ={F:{c:0xE05A2B,h:'#E05A2B',t:'Rápida (FAST)'},S:{c:0x2f6fde,h:'#2f6fde',t:'Lenta (SLOW)'},M:{c:0x707173,h:'#707173',t:'Mixta'},X:{c:0x707173,h:'#707173',t:'Fuera de regla'}};
+function tramZone(rw){const zs=new Set();
+  [[rw.r1,rw.ci1,rw.cf1],[rw.r2,rw.ci2,rw.cf2]].forEach(([r,a,b])=>{for(let c=Math.min(a,b);c<=Math.max(a,b);c++){const z=zoneOf(r,c);if(z!=='X')zs.add(z);}});
+  return zs.size===1?[...zs][0]:zs.size>1?'M':'X';}
 function routeMesh(path,color,yoff){
   const g=new THREE.Group(), mat=new THREE.MeshBasicMaterial({color:color}), cone=new THREE.ConeGeometry(0.32,0.7,12);
-  const P=path.pts, y=0.07+yoff;
-  for(let i=1;i<P.length;i++){
+  const P=path.pts, y=0.07+yoff, mats={};
+  const matOf=z=>mats[z]||(mats[z]=new THREE.MeshBasicMaterial({color:RZ[z].c}));
+  const segMat=i=>{let t=null;for(const tr of path.tram){if(tr.i0<=i-1)t=tr;else break;}return t?matOf(tramZone(t.rw)):mat;};
+  for(let i=1;i<P.length;i++){const mat=segMat(i);
     const [x0,z0]=P[i-1],[x1,z1]=P[i], L=Math.hypot(x1-x0,z1-z0);if(L<0.01)continue;
     const ang=Math.atan2(z1-z0,x1-x0);
     const seg=new THREE.Mesh(unit,mat);seg.scale.set(L+0.22,0.03,0.22);seg.position.set((x0+x1)/2,y,(z0+z1)/2);seg.rotation.y=-ang;g.add(seg);
@@ -1166,7 +1190,7 @@ function drawRoutes(){
   if(routeGroup){scene.remove(routeGroup);routeGroup=null;}
   if(!bays.length)return;
   routeInfo={actual:SEQ.actual?routePath(SEQ.actual.rows):null,prop:SEQ.prop?routePath(SEQ.prop.rows):null};
-  if(routeMode!=='off'&&routeInfo[routeMode]){routeGroup=routeMesh(routeInfo[routeMode],routeMode==='actual'?0xE05A2B:0x009688,0);scene.add(routeGroup);}
+  if(routeMode!=='off'&&routeInfo[routeMode]){routeGroup=routeMesh(routeInfo[routeMode],0x1d1d1d,0);scene.add(routeGroup);}
   renderSeqInfo();
   try{railDots();updChips();}catch(e){}
 }
@@ -1181,8 +1205,9 @@ function renderSeqInfo(){
   let skuIn=0,skuOut=0,eIn=0,eOut=0;const outRefs={};
   for(const loc in ART)ART[loc].forEach(a=>{const e=expOf(a[0]);if(seqCovers(sq.rows,loc)){skuIn++;eIn+=e;}else{skuOut++;eOut+=e;const k=loc.slice(0,4)+(loc.slice(0,4)==='MZ08'&&+loc.slice(6,9)>=36?' C036+':'');outRefs[k]=(outRefs[k]||0)+1;}});
   const m=v=>v.toFixed(1).replace('.',',')+' m';
-  el.innerHTML='<div style="overflow-x:auto"><table class="tb"><thead><tr><th>#</th><th>Pasillo</th><th>Cuerpos</th><th>Sentido</th><th>Largo</th></tr></thead><tbody>'+
-    ri.tram.map(t=>'<tr><td>'+t.rw.seq+'</td><td>'+t.rw.r1+'/'+t.rw.r2.slice(2)+'</td><td>'+t.rw.ci1+'–'+t.rw.cf1+' / '+t.rw.ci2+'–'+t.rw.cf2+'</td><td>'+(t.east?'Este':'Oeste')+'</td><td>'+m(t.len)+'</td></tr>').join('')+'</tbody></table></div>'+
+  el.innerHTML='<div style="overflow-x:auto"><table class="tb"><thead><tr><th>#</th><th>Zona</th><th>Pasillo</th><th>Cuerpos</th><th>Sentido</th><th>Largo</th></tr></thead><tbody>'+
+    ri.tram.map(t=>{const z=RZ[tramZone(t.rw)];return '<tr><td>'+t.rw.seq+'</td><td><i class="sw" style="display:inline-block;width:10px;height:10px;border-radius:2px;margin-right:5px;vertical-align:-1px;background:'+z.h+'"></i>'+z.t.split(' ')[0]+'</td><td>'+t.rw.r1+'/'+t.rw.r2.slice(2)+'</td><td>'+t.rw.ci1+'–'+t.rw.cf1+' / '+t.rw.ci2+'–'+t.rw.cf2+'</td><td>'+(t.east?'Este':'Oeste')+'</td><td>'+m(t.len)+'</td></tr>';}).join('')+'</tbody></table></div>'+
+    (()=>{const byZ={};ri.tram.forEach(t=>{const z=tramZone(t.rw);byZ[z]=(byZ[z]||0)+t.len;});return '<p class="note" style="margin:6px 0 0">En el piso: '+Object.entries(byZ).map(([z,l])=>'<span style="color:'+RZ[z].h+';font-weight:700">'+RZ[z].t+'</span> '+m(l)).join(' · ')+'. Los cruces entre tramos toman el color del tramo al que llegan.</p>';})()+
     '<dl style="margin-top:8px"><dt>Recorrido completo</dt><dd>'+m(ri.len)+'</dd>'+
     '<dt>Orden / multinivel</dt><dd>'+esc(sq.rows[0].orden)+' / '+esc(sq.rows[0].multi)+'</dd>'+
     '<dt>SKUs dentro de la secuencia</dt><dd>'+skuIn.toLocaleString('es')+' ('+f1(eIn/Math.max(1,eIn+eOut)*100)+' de exp.)</dd>'+
@@ -1205,11 +1230,16 @@ async function loadSeqFile(f,key){
   const msg=t=>document.getElementById('sqMsg').textContent=t;
   if(typeof XLSX==='undefined'){msg('No se pudo cargar el lector de Excel.');return;}
   try{const rows=parseSeq(XLSX.read(await f.arrayBuffer(),{type:'array'}));
-    SEQ[key]={name:f.name,rows:rows};routeMode=key;['rOff','rA','rP'].forEach((j,k)=>document.getElementById(j).setAttribute('aria-pressed',String(['off','actual','prop'][k]===key)));
-    drawRoutes();msg('Secuencia '+(key==='actual'?'actual':'propuesta')+' cargada: '+rows.length+' tramos.');
+    if(key==='actual'){const vig=document.getElementById('sqDesde').value||new Date().toISOString().slice(0,10);seqvAdd(vig,f.name,rows);seqvRender();try{SIMRES={};}catch(e){}
+      if(DB){try{await DB.doc('seqv/index').set({list:SEQV});}catch(e){}}}
+    else SEQ[key]={name:f.name,rows:rows};
+    routeMode=key;['rOff','rA','rP'].forEach((j,k)=>document.getElementById(j).setAttribute('aria-pressed',String(['off','actual','prop'][k]===key)));
+    drawRoutes();msg('Secuencia '+(key==='actual'?'actual':'propuesta')+' cargada: '+rows.length+' tramos'+(key==='actual'?', vigente desde el '+SEQV.find(v=>v.rows===rows).d.split('-').reverse().join('-'):'')+'.');
     if(DB){try{await DB.doc('sim/seq-'+key).set({name:f.name,rows:rows});}catch(e){}}
   }catch(err){msg('No se pudo cargar: '+(err&&err.message?err.message:err));}
 }
+try{document.getElementById('sqDesde').value=new Date(Date.now()-new Date().getTimezoneOffset()*60000).toISOString().slice(0,10);}catch(e){}
+setTimeout(()=>{try{seqvRender();}catch(e){}},0);
 document.getElementById('sqAFile').addEventListener('change',e=>{const f=e.target.files[0];e.target.value='';if(f)loadSeqFile(f,'actual');});
 document.getElementById('sqPFile').addEventListener('change',e=>{const f=e.target.files[0];e.target.value='';if(f)loadSeqFile(f,'prop');});
 
@@ -1377,9 +1407,11 @@ function idleGaps(t,sc,g){
 // Escenario de reproducción real: secuencia actual, ubicaciones del periodo, usuarios reales y pausas reales
 const isReplay=sc=>sc&&sc.seq==='actual'&&sc.ubic==='periodo'&&sc.modo==='reales'&&sc.pausas==='real';
 function simulate(sc){
-  const g=simGeo(), seqRows=(SEQ[sc.seq]||SEQ.actual).rows, rank=seqRanker(seqRows,g);
+  const g=simGeo(), RK=new Map();
+  const rankFor=dy=>{const rows=sc.seq==='prop'&&SEQ.prop?SEQ.prop.rows:sc.seq==='ultima'?SEQ.actual.rows:seqVerForDay(dy).rows;let r=RK.get(rows);if(!r){r=seqRanker(rows,g);RK.set(rows,r);}return r;};
   const T=[];let moved=0;
   ACC.trips.forEach((t,ti)=>{
+    const rank=rankFor(Math.floor(t[1]/86400));
     const artLoc=locMapFor(sc.ubic,Math.floor(t[1]/86400));
     let mvT=0;const pzs=idleGaps(t,sc,g);const ls=t[4].map((l,i)=>{let loc=ACC.locs[l[0]];const art=ACC.arts[l[1]];if(artLoc&&artLoc[art]&&artLoc[art]!==loc){loc=artLoc[art];moved++;mvT++;}return {loc,art,u:l[2],p:l[3],tr:l[4],pz:sc.pausas==='real'?pzs[i]:0,x:!INCPROB&&l[3]===1};});
     ls.forEach(l=>l.r=rank(l.loc));ls.sort((a,b)=>a.r-b.r||a.tr-b.tr);
@@ -1528,7 +1560,7 @@ function accSummary(){const days=new Set(ACC.trips.map(t=>Math.floor(t[1]/86400)
 function updAccStep(){try{updChips();}catch(e){}const el=document.getElementById('accStep');if(el)el.textContent=ACC.name+': '+accSummary();document.getElementById('simHead').textContent=ACC.name+'. '+accSummary()+'.';}
 const FIELDS=[
   ['name','Nombre','text'],
-  ['seq','Secuencia de picking','sel',[['actual','Actual'],['prop','Propuesta']]],
+  ['seq','Secuencia de picking','sel',[['actual','Vigente en cada día (por fecha)'],['ultima','Última secuencia, para todos los días'],['prop','Propuesta']]],
   ['ubic','Ubicación de los artículos','sel',[['periodo','La registrada en cada acción (real)'],['zp','ZP vigente en cada día (por fecha de carga)'],['zpult','Última ZP cargada, para todos los días']]],
   ['modo','Asignación de viajes','sel',[['reales','Usuarios reales y sus horarios'],['n','Cantidad fija de pickers']]],
   ['n','Pickers (si es cantidad fija)','num',1,1,40],
@@ -1552,7 +1584,7 @@ function simRender(){
   if(simTab==='esc'){
     let h='<p class="note" style="margin:0 0 10px">Marca los escenarios a comparar y pulsa Simular. La Base usa los parámetros calibrados con octubre: reproduce las horas reales con menos de 1% de diferencia.</p>';
     h+='<div class="scl">'+SCN.map(sc=>'<div class="sc"><label class="fl"><input type="checkbox" data-id="'+sc.id+'"'+(simSel.has(sc.id)?' checked':'')+'><b>'+esc(sc.name)+'</b></label>'+
-      '<span class="scd">'+(sc.seq==='prop'?'Secuencia propuesta':'Secuencia actual')+', '+(sc.ubic==='zp'?'ZP vigente de cada día':sc.ubic==='zpult'?'última ZP en todos los días':'ubicaciones reales')+', '+(sc.modo==='reales'?'usuarios reales':sc.n+' pickers')+', '+(sc.pausas==='real'?'con pausas':'sin pausas')+', '+nf(sc.v,2)+' m/s</span>'+
+      '<span class="scd">'+(sc.seq==='prop'?'Secuencia propuesta':sc.seq==='ultima'?'Última secuencia en todos los días':'Secuencia vigente de cada día')+', '+(sc.ubic==='zp'?'ZP vigente de cada día':sc.ubic==='zpult'?'última ZP en todos los días':'ubicaciones reales')+', '+(sc.modo==='reales'?'usuarios reales':sc.n+' pickers')+', '+(sc.pausas==='real'?'con pausas':'sin pausas')+', '+nf(sc.v,2)+' m/s</span>'+
       '<span class="sca"><button class="lnk" data-ed="'+sc.id+'">Editar</button><button class="lnk" data-du="'+sc.id+'">Duplicar</button>'+(sc.id!=='base'?'<button class="lnk" data-de="'+sc.id+'">Eliminar</button>':'')+'</span></div>').join('')+'</div>';
     h+=simEdit?scForm(simEdit):'<button class="lnk" id="scNew" style="margin:6px 0 12px">+ Nuevo escenario</button>';
     h+='<button class="dlb" id="simRun">Simular seleccionados ('+simSel.size+')</button>';
@@ -2771,8 +2803,9 @@ else liveConnect();
   try{
     if(!window.claude||!window.claude.use)return;
     DB=await window.claude.use('db');if(!DB)return;
-    for(const k of ['actual','prop']){try{const d=await DB.doc('sim/seq-'+k).get();if(d.exists&&Array.isArray(d.data().rows))SEQ[k]={name:d.data().name,rows:d.data().rows.map(r=>Object.assign({},r))};}catch(e){}}
-    drawRoutes();
+    try{const d=await DB.doc('sim/seq-prop').get();if(d.exists&&Array.isArray(d.data().rows))SEQ.prop={name:d.data().name,rows:d.data().rows.map(r=>Object.assign({},r))};}catch(e){}
+    try{const d=await DB.doc('seqv/index').get();if(d.exists&&Array.isArray(d.data().list))d.data().list.forEach(v=>{if(v&&v.d&&Array.isArray(v.rows))seqvAdd(v.d,v.name,v.rows.map(r=>Object.assign({},r)));});}catch(e){}
+    seqvRender();drawRoutes();
     try{const sd=await DB.doc('sim/escenarios').get();if(sd.exists&&Array.isArray(sd.data().list)&&sd.data().list.length)SCN=sd.data().list.map(x=>Object.assign({},SIMDEF,x));}catch(e){}
     try{const cb=await DB.doc('config/cuerpos').get();if(cb.exists&&cb.data().cfgb){Object.assign(CFGB,cb.data().cfgb);build();renderBayList();}}catch(e){}
     const cs=await DB.doc('config/estanterias').get();
