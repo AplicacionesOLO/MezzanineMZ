@@ -33,7 +33,7 @@ el panel *Trabajo en el mezzanine* muestra además lo que está en curso (ATEN) 
 | Expediciones 90 días y clase ABC | incluido en la página | `MONITORACCIONES` (PICK TERM, 90 días); A ≤ 50 % acumulado, B ≤ 80 %, C resto |
 | Nombres de usuarios | incluido en la página | `USUARIOS` (solo id, nombre y apellido) |
 
-Las ubicaciones se filtran por `MASCARA` con formato `MZ0x-C000-N00-0` (MZ06 usa el prefijo interno `50MZ06`).
+Las ubicaciones se filtran por `MASCARA` con formato `MZxx-C000-N00-0` (MZ01 a MZ12, toda la zona ZP25) (MZ06 usa el prefijo interno `50MZ06`).
 Las secuencias de picking (actual / propuesta) siguen cargándose desde archivo en *Simulación*, porque no existen en el WMS.
 
 ## Despliegue

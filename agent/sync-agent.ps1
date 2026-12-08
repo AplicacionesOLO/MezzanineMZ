@@ -69,7 +69,7 @@ function Log($m) { Write-Host ('[' + (Get-Date).ToString('yyyy-MM-dd HH:mm:ss') 
 function Now-Iso { (Get-Date).ToString('yyyy-MM-ddTHH:mm:ss', $IC) }
 
 # ------------------------------------------------------------------ Consultas (solo lectura)
-$MZ = "'MZ0[1-9]-C[0-9][0-9][0-9]-N[0-9][0-9]-[0-9]'"
+$MZ = "'MZ[0-9][0-9]-C[0-9][0-9][0-9]-N[0-9][0-9]-[0-9]'"
 
 # Acciones de trabajo que tocan el mezzanine (origen o destino), de cualquier tipo (PICK, UBCO, REPI, EXES…).
 # Fila: [id, tipo, situación, usuario, creación, atención, finalización, ubic. origen MZ, ubic. destino MZ,
