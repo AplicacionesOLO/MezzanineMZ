@@ -2,7 +2,7 @@
 // El agente de sincronización (dentro de la red de OLO) lee el WMS cada segundo y envía al servidor solo lo que cambió;
 // el servidor lo reenvía al instante por /api/stream (SSE) y esta página lo aplica sin recargar.
 // Fila de acción: [id, tipo, situación, usuario, creación, atención, finalización, ubic. origen MZ, ubic. destino MZ,
-//                  artículo, unidades solicitadas (origen), unidades confirmadas (destino), expedición, confirmación]
+//                  artículo, unidades solicitadas (origen), unidades confirmadas (destino), expedición, confirmación, referencia 1]
 const LIVE={api:String(window.MZ_API||'').replace(/\/$/,''),seq:null,baseId:null,gen:null,days:31,rows:new Map(),zp:null,pk:null,users:null,
   lastMsg:0,st:null,loading:false,timer:null,accAt:0,zpSig:null,pkSig:null,dirty:{users:false,pk:false,zp:false,acc:false,panel:false}};
 const liveHM=s=>s?String(s).slice(11,19):'—';
@@ -10,6 +10,8 @@ const liveFmt=s=>{try{return new Date(s).toLocaleString('es',{day:'2-digit',mont
 function liveSig(a){let h=2166136261;const s=JSON.stringify(a);for(let i=0;i<s.length;i++){h^=s.charCodeAt(i);h=Math.imul(h,16777619);}return (h>>>0).toString(36)+':'+s.length;}
 // Acciones que alimentan el simulador, la animación y el mapa de calor: picking (y extracciones) desde el MZ, finalizadas
 const liveIsAcc=r=>!!r&&(r[1]==='PICK'||r[1]==='EXES')&&!!r[7]&&(r[2]==='TERM'||r[2]==='PROB')&&!!r[5]&&r[3]!=null;
+// PROB con Referencia 1 "Se preparó de menos": la línea sí se preparó (parcial) y cuenta como pick normal; solo las demás PROB (INCIDENCIA_0) son incidencia
+const liveProb=r=>r[2]==='PROB'&&!/prepar\w*\s*de\s*menos/i.test(String(r[14]||'').normalize('NFD').replace(/[\u0300-\u036f]/g,''));
 const liveQty=r=>r[11]!=null?+r[11]:(+r[10]||0); // unidades confirmadas; si no hay, las solicitadas
 
 // ---- Barra de estado (siempre visible) ----
@@ -40,8 +42,8 @@ function livePanel(){
       else if(st==='DISP'){K.disp++;K.dispQ+=+r[10]||0;if(r[4]&&(!K.dispOld||r[4]<K.dispOld))K.dispOld=r[4];}
       else if(st==='BLOQ')K.bloq++;
       else if((st==='TERM'||st==='PROB')&&r[6]&&r[6].startsWith(today)){
-        if(st==='TERM')K.term++;else K.prob++;K.qc+=liveQty(r);K.qs+=+r[10]||0;if(r[6]>=hourAgo)K.hour++;if(!K.last||r[6]>K.last)K.last=r[6];
-        if(r[3]!=null){const u=usr(r[3]);u.done++;if(st==='PROB')u.prob++;if(!u.last||r[6]>u.last)u.last=r[6];}}
+        const pb=liveProb(r);if(pb)K.prob++;else K.term++;K.qc+=liveQty(r);K.qs+=+r[10]||0;if(r[6]>=hourAgo)K.hour++;if(!K.last||r[6]>K.last)K.last=r[6];
+        if(r[3]!=null){const u=usr(r[3]);u.done++;if(pb)u.prob++;if(!u.last||r[6]>u.last)u.last=r[6];}}
     }else if(t!=='PICK'){
       const hoy=(r[4]&&r[4].startsWith(today))||(r[6]&&r[6].startsWith(today))||st==='DISP'||st==='ATEN'||st==='BLOQ';
       if(hoy){const o=O[t]||(O[t]={});o[st]=(o[st]||0)+1;}
@@ -50,7 +52,7 @@ function livePanel(){
   const tile=(v,l,s)=>'<div><b>'+v+'</b><span>'+l+'</span>'+(s?'<small>'+s+'</small>':'')+'</div>';
   const users=Object.entries(U).sort((a,b)=>(b[1].aten-a[1].aten)||(b[1].done-a[1].done));
   el.innerHTML='<div class="lvg">'+
-    tile(nf(K.term+K.prob),'Líneas finalizadas hoy',nf(K.prob)+' con incidencia (PROB)')+
+    tile(nf(K.term+K.prob),'Líneas finalizadas hoy',nf(K.prob)+' con incidencia (PROB INCIDENCIA_0)')+
     tile(nf(K.aten),'En curso ahora',nf(K.atenQ)+' unid. · '+users.filter(u=>u[1].aten).length+' pickers')+
     tile(nf(K.disp),'Pendientes (DISP)',nf(K.dispQ)+' unid.'+(K.dispOld?' · la más antigua '+liveHM(K.dispOld):''))+
     tile(nf(K.qc),'Unidades confirmadas hoy','de '+nf(K.qs)+' solicitadas')+
@@ -87,7 +89,7 @@ function liveFlush(){
       if(wait>0){if(!LIVE.accTimer)LIVE.accTimer=setTimeout(()=>{LIVE.accTimer=null;liveSchedule();},wait);}
       else{D.acc=false;LIVE.accAt=performance.now();
         const recs=[];for(const r of LIVE.rows.values()){if(!liveIsAcc(r))continue;const ta=new Date(r[5]);if(isNaN(ta))continue;const tf=r[6]?new Date(r[6]):ta;
-          recs.push({id:String(r[0]),cid:r[13]!=null?String(r[13]):'',u:String(r[3]).trim(),ta:ta,tf:isNaN(tf)?ta:tf,loc:r[7],art:String(r[9]),q:liveQty(r),p:r[2]==='PROB'?1:0,ex:r[12]||''});}
+          recs.push({id:String(r[0]),cid:r[13]!=null?String(r[13]):'',u:String(r[3]).trim(),ta:ta,tf:isNaN(tf)?ta:tf,loc:r[7],art:String(r[9]),q:liveQty(r),p:liveProb(r)?1:0,ex:r[12]||''});}
         if(recs.length){const a=accBuild(recs);a.name='Acciones del WMS en vivo (últimos '+LIVE.days+' días)';ACC=a;accChanged();}}
     }
     if(D.panel){D.panel=false;livePanel();}

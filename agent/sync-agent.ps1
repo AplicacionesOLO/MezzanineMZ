@@ -73,20 +73,21 @@ $MZ = "'MZ[0-9][0-9]-C[0-9][0-9][0-9]-N[0-9][0-9]-[0-9]'"
 
 # Acciones de trabajo que tocan el mezzanine (origen o destino), de cualquier tipo (PICK, UBCO, REPI, EXES…).
 # Fila: [id, tipo, situación, usuario, creación, atención, finalización, ubic. origen MZ, ubic. destino MZ,
-#        artículo, unidades origen (solicitadas), unidades destino (confirmadas), expedición, confirmación]
-$ROW_TYPES = 'nsssdddsssnnss'
+#        artículo, unidades origen (solicitadas), unidades destino (confirmadas), expedición, confirmación,
+#        referencia 1 (p. ej. "Se preparó de menos" en las PROB)]
+$ROW_TYPES = 'nsssdddsssnnsss'
 $FROM_MZ = @"
 FROM MONITORACCIONES m WITH (NOLOCK)
 LEFT JOIN ALMACENAMIENTOSUBICACIONES uo WITH (NOLOCK) ON uo.IDUBICACION = m.ORIGENIDUBICACION AND uo.IDALMACEN = m.ORIGENIDALMACEN
 LEFT JOIN ALMACENAMIENTOSUBICACIONES ud WITH (NOLOCK) ON ud.IDUBICACION = m.DESTINOIDUBICACION AND ud.IDALMACEN = m.DESTINOIDALMACEN
 "@
 # Huella de cada fila: si cambia cualquier dato que usa la página, cambia la huella
-$CKS = "BINARY_CHECKSUM(m.TPTRAB, m.TPTRSI, m.IDUSUARIO, m.FECHACREACION, m.FECHAATENCION, m.FECHAFINALIZACION, uo.MASCARA, ud.MASCARA, m.IDARTICULO, m.ORIGENUNIDADES, m.DESTINOUNIDADES, m.IDEXPEDICION, m.IDCONFIRMACION)"
+$CKS = "BINARY_CHECKSUM(m.TPTRAB, m.TPTRSI, m.IDUSUARIO, m.FECHACREACION, m.FECHAATENCION, m.FECHAFINALIZACION, uo.MASCARA, ud.MASCARA, m.IDARTICULO, m.ORIGENUNIDADES, m.DESTINOUNIDADES, m.IDEXPEDICION, m.IDCONFIRMACION, m.REF1)"
 $SELECT_ROWS = @"
 SELECT m.IDACCION, m.TPTRAB, m.TPTRSI, m.IDUSUARIO, m.FECHACREACION, m.FECHAATENCION, m.FECHAFINALIZACION,
        CASE WHEN uo.MASCARA LIKE $MZ THEN uo.MASCARA END,
        CASE WHEN ud.MASCARA LIKE $MZ THEN ud.MASCARA END,
-       m.IDARTICULO, m.ORIGENUNIDADES, m.DESTINOUNIDADES, m.IDEXPEDICION, m.IDCONFIRMACION, $CKS
+       m.IDARTICULO, m.ORIGENUNIDADES, m.DESTINOUNIDADES, m.IDEXPEDICION, m.IDCONFIRMACION, m.REF1, $CKS
 $FROM_MZ
 "@
 $WHERE_MZ = "(uo.MASCARA LIKE $MZ OR ud.MASCARA LIKE $MZ)"
@@ -178,7 +179,7 @@ function Read-Rows([string]$sql, [hashtable]$params, [string]$types, [switch]$Ac
     while ($rd.Read()) {
       [void]$rd.GetValues($vals)
       $j = Row-Json $vals $types
-      if ($Actions) { $out.Add(@([long]$vals[0], $j, [string]$vals[2], [int]$vals[14])) } else { $out.Add($j) }
+      if ($Actions) { $out.Add(@([long]$vals[0], $j, [string]$vals[2], [int]$vals[15])) } else { $out.Add($j) }
     }
   } finally { $rd.Close() }
   return ,$out

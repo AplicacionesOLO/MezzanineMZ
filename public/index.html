@@ -604,7 +604,7 @@ body.tb-off #topbar{display:none}
 <button id="vaisle" aria-pressed="false">Pasillo</button></div><span class="tsep" aria-hidden="true"></span><button id="animBtn" aria-pressed="false"><svg viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="4" r="2.2" fill="currentColor"/><path d="M8 7v4M8 11l-2.5 3.5M8 11l2.5 3.5M5 8.5h6" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>Animación</button><button id="simOpenBtn" aria-pressed="false"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M2 13V8M6 13V4M10 13V7M14 13V2" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>Simulador</button><span class="tsep" aria-hidden="true"></span><button id="arrangeBtn" class="ic" title="Ordenar paneles abiertos"><svg viewBox="0 0 16 16" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.6"><rect x="1.8" y="2.2" width="5.4" height="11.6" rx="1"/><rect x="8.8" y="2.2" width="5.4" height="5" rx="1"/><rect x="8.8" y="8.8" width="5.4" height="5" rx="1"/></svg><span>Ordenar</span></button><button id="helpBtn" class="ic" aria-expanded="false" aria-controls="hint" title="Ayuda y atajos"><svg viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="6.3" fill="none" stroke="currentColor" stroke-width="1.6"/><path d="M6.2 6.3a1.9 1.9 0 1 1 2.6 1.8c-.5.2-.8.6-.8 1.1v.4" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/><circle cx="8" cy="11.6" r=".9" fill="currentColor"/></svg></button><button id="tbHide" class="ic" title="Ocultar barra ( T )" aria-label="Ocultar barra de herramientas"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M4 10l4-4 4 4" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></button></nav>
     <button id="tbShow" hidden title="Mostrar barra de herramientas ( T )" aria-label="Mostrar barra de herramientas"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M4 6l4 4 4-4" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
     <section id="uProf" aria-label="Ficha de análisis del usuario"><header><span id="upAv" class="upav"></span><div class="uph-t"><b id="upName"></b><span id="upSub"></span></div><span class="hbtns"><button id="upMin" class="pmin" aria-label="Minimizar ficha" title="Minimizar"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M3.5 8h9" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg></button><button id="upClose" class="pmin" aria-label="Cerrar ficha" title="Cerrar">✕</button></span></header><div id="upBody"></div></section>
-    <section id="anMet" aria-label="Métricas en vivo"><div class="mtabs" role="group" aria-label="Vista de métricas"><label class="mprob" title="Incluir las acciones PROB (incidencias) en la animación y las métricas"><input type="checkbox" class="probChk" checked> PROB</label><button data-mt="res" aria-pressed="true">Resumen</button><button data-mt="hora" aria-pressed="false">Por hora</button><button data-mt="dias" aria-pressed="false">Comparar días</button><button data-mt="tend" aria-pressed="false">Tendencia</button></div><button id="anMetT" aria-expanded="true" aria-controls="anMetB"><span>Métricas en vivo por usuario</span><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M4 6l4 4 4-4" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></button><div id="anMetB"></div></section>
+    <section id="anMet" aria-label="Métricas en vivo"><div class="mtabs" role="group" aria-label="Vista de métricas"><label class="mprob" title="Incluir las acciones PROB sin movimiento (INCIDENCIA_0) en la animación y las métricas. Las PROB «Se preparó de menos» siempre cuentan como pick"><input type="checkbox" class="probChk" checked> PROB INCIDENCIA_0</label><button data-mt="res" aria-pressed="true">Resumen</button><button data-mt="hora" aria-pressed="false">Por hora</button><button data-mt="dias" aria-pressed="false">Comparar días</button><button data-mt="tend" aria-pressed="false">Tendencia</button></div><button id="anMetT" aria-expanded="true" aria-controls="anMetB"><span>Métricas en vivo por usuario</span><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M4 6l4 4 4-4" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></button><div id="anMetB"></div></section>
     <div id="animBar" role="region" aria-label="Animación de pickers">
       <div class="anr">
         <select id="anScn" aria-label="Escenario"></select>
@@ -622,7 +622,7 @@ body.tb-off #topbar{display:none}
     <div id="hint" hidden><b>Navegación</b><p>Arrastra para girar · rueda para acercar · clic derecho para mover · clic en un cuerpo para ver sus artículos.</p><b>Atajos</b><dl><dt>1 · 2 · 3</dt><dd>Vista 3D, Planta, Pasillo</dd><dt>/</dt><dd>Buscar</dd><dt>A</dt><dd>Animación</dd><dt>S</dt><dd>Simulador</dd><dt>Espacio</dt><dd>Reproducir o pausar la animación</dd><dt>[</dt><dd>Ocultar o mostrar toda la columna izquierda</dd><dt>T</dt><dd>Ocultar o mostrar esta barra</dd><dt>Esc</dt><dd>Cerrar el panel abierto</dd></dl></div>
     <div id="tip"><b id="tcode">Pasa sobre un cuerpo</b><span id="tsub">Haz clic para ver sus artículos por nivel</span></div>
     <section id="simPanel" aria-label="Simulador de picking"><header><div><b>Simulador de picking</b><span id="simHead"></span></div><span class="hbtns"><button id="simMin" class="pmin" aria-label="Minimizar simulador" title="Minimizar"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M3.5 8h9" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg></button><button id="simClose">Cerrar</button></span></header>
-      <label class="check probt"><input type="checkbox" class="probChk" checked> Incluir acciones PROB (incidencias) en el análisis</label>
+      <label class="check probt"><input type="checkbox" class="probChk" checked> Incluir acciones PROB sin movimiento (INCIDENCIA_0) en el análisis</label><p class="note" style="margin:2px 16px 0">Las PROB con Referencia 1 «Se preparó de menos» se cuentan siempre como pick normal (parcial).</p>
       <div class="seg" id="simTabs" role="group" aria-label="Secciones del simulador"><button data-t="esc">Escenarios</button><button data-t="res">Resultados</button><button data-t="usr">Usuarios</button><button data-t="via">Viajes</button></div>
       <div id="simBody"></div></section>
     <section id="detail" aria-live="polite"><header><div><b id="dtitle"></b><span id="dsub"></span></div><button id="dclose">Cerrar</button></header><div id="dbody"></div></section>
@@ -771,7 +771,7 @@ function renderAccHeat(AH){
     '<h2 style="margin:8px 0 4px">Ubicaciones con más picks</h2><ol class="topl">'+top.map(([loc,n])=>'<li><button class="lnk" data-tl="'+loc+'">'+loc+'</button><span>'+nf(n)+'</span></li>').join('')+'</ol>';
   document.querySelectorAll('[data-tl]').forEach(b=>b.addEventListener('click',()=>{const bb=findBay(b.dataset.tl);if(bb){setPressed('');selectBay(bb,+b.dataset.tl.slice(11,13).replace('N',''),null,true);}}));
 }
-const FACE={MZ01:[0,-1],MZ03:[0,-1],MZ05:[0,-1],MZ07:[0,-1],MZ02:[0,1],MZ04:[0,1],MZ06:[0,1],MZ08:[0,1],MZ09:[0,1],MZ10:[0,1],MZ11:[1,0],MZ12:[1,0]};
+const FACE={MZ01:[0,-1],MZ03:[0,-1],MZ05:[0,-1],MZ07:[0,-1],MZ02:[0,1],MZ04:[0,1],MZ06:[0,1],MZ08:[0,1],MZ09:[0,-1],MZ10:[0,1],MZ11:[1,0],MZ12:[1,0]};
 const pad3=n=>String(n).padStart(3,'0');
 const bayCode=b=>b.code==='S/C'?'Cuerpo sin código':b.code+'-C'+pad3(b.col);
 const locCode=(b,k)=>b.code==='S/C'?'':b.code+'-C'+pad3(b.col)+'-N0'+k+'-1';
@@ -855,9 +855,11 @@ function build(){
   row('MZ07',MAIN,Z(111));row('MZ06',MAIN,Z(111)+CFG.MZ07.fondo);
   row('MZ05',MAIN,Z(159));row('MZ04',MAIN,Z(159)+CFG.MZ05.fondo);
   row('MZ03',MAIN,Z(207));row('MZ02',MAIN,Z(207)+CFG.MZ03.fondo);
-  row('MZ08',[[316,427,3],[467,835,10],[866,1122,7],[1153,1521,10]],Z(72));
-  row('MZ09',[[105,252,4]],Z(72));
-  row('S/C',[[105,252,4]],Z(72)-0.6);
+  // MZ08 numerado frente a MZ07: C001–C004, escalera (C005–C006 sin rack), C007–C036
+  row('MZ08',[[105,252,4]],Z(72));
+  row('MZ08',[[316,427,3,true],[467,835,10],[866,1122,7],[1153,1521,10]],Z(72),5,7);
+  // MZ09 detrás de MZ08 C001–C004, con frente al norte
+  row('MZ09',[[105,252,4]],Z(72)-0.6);
   row('MZ10',[[50,267,6]],Z(34));
   row('S/C',[[1380,1417,1]],Z(34));
   row('MZ08',[[1417,1530,3,true]],Z(34),8,37);
@@ -1151,7 +1153,9 @@ function routePath(rows){
     const xs=east?Math.min(...S.map(b=>b.cx-b.sx/2)):Math.max(...S.map(b=>b.cx+b.sx/2));
     const xe=east?Math.max(...E.map(b=>b.cx+b.sx/2)):Math.min(...E.map(b=>b.cx-b.sx/2));
     const edge=b=>b.cz+((FACE[b.code]||[0,1])[1])*b.dep/2;
-    const zs=[a1||e1,a2||e2].filter(Boolean).map(edge), zc=zs.reduce((s,v)=>s+v,0)/zs.length;
+    // El pasillo se toma de los cuerpos centrales del tramo (no de los extremos, que pueden estar en otra fila, p. ej. los bins de MZ08)
+    const mid=(r,a,b)=>nearestBay(r,Math.round((a+b)/2),1)||nearestBay(r,Math.round((a+b)/2),-1);
+    const zs=[mid(rw.r1,rw.ci1,rw.cf1)||a1||e1,mid(rw.r2,rw.ci2,rw.cf2)||a2||e2].filter(Boolean).map(edge), zc=zs.reduce((s,v)=>s+v,0)/zs.length;
     const i0=pts.length;
     if(!prev)pts.push([xs,zc]);
     else{const sameEast=prev.east?!east:east;
@@ -2628,7 +2632,7 @@ function setART(obj){
   build();renderHeatFilters();initZona();try{updChips();}catch(e){}
   if(selBay)selectBay(bays.find(b=>bayCode(b)===bayCode(selBay)),selLevel,selArt,false);
 }
-const norm=t=>String(t||'').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/[^a-z]/g,'');
+const norm=t=>String(t||'').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g,'').replace(/[^a-z]/g,'');
 function parseZP(wb){
   const ws=wb.Sheets[wb.SheetNames[0]];
   const rows=XLSX.utils.sheet_to_json(ws,{header:1,raw:false,defval:''});
@@ -2657,7 +2661,7 @@ async function saveZP(data,meta){
 // El agente de sincronización (dentro de la red de OLO) lee el WMS cada segundo y envía al servidor solo lo que cambió;
 // el servidor lo reenvía al instante por /api/stream (SSE) y esta página lo aplica sin recargar.
 // Fila de acción: [id, tipo, situación, usuario, creación, atención, finalización, ubic. origen MZ, ubic. destino MZ,
-//                  artículo, unidades solicitadas (origen), unidades confirmadas (destino), expedición, confirmación]
+//                  artículo, unidades solicitadas (origen), unidades confirmadas (destino), expedición, confirmación, referencia 1]
 const LIVE={api:String(window.MZ_API||'').replace(/\/$/,''),seq:null,baseId:null,gen:null,days:31,rows:new Map(),zp:null,pk:null,users:null,
   lastMsg:0,st:null,loading:false,timer:null,accAt:0,zpSig:null,pkSig:null,dirty:{users:false,pk:false,zp:false,acc:false,panel:false}};
 const liveHM=s=>s?String(s).slice(11,19):'—';
@@ -2665,6 +2669,8 @@ const liveFmt=s=>{try{return new Date(s).toLocaleString('es',{day:'2-digit',mont
 function liveSig(a){let h=2166136261;const s=JSON.stringify(a);for(let i=0;i<s.length;i++){h^=s.charCodeAt(i);h=Math.imul(h,16777619);}return (h>>>0).toString(36)+':'+s.length;}
 // Acciones que alimentan el simulador, la animación y el mapa de calor: picking (y extracciones) desde el MZ, finalizadas
 const liveIsAcc=r=>!!r&&(r[1]==='PICK'||r[1]==='EXES')&&!!r[7]&&(r[2]==='TERM'||r[2]==='PROB')&&!!r[5]&&r[3]!=null;
+// PROB con Referencia 1 "Se preparó de menos": la línea sí se preparó (parcial) y cuenta como pick normal; solo las demás PROB (INCIDENCIA_0) son incidencia
+const liveProb=r=>r[2]==='PROB'&&!/prepar\w*\s*de\s*menos/i.test(String(r[14]||'').normalize('NFD').replace(/[\u0300-\u036f]/g,''));
 const liveQty=r=>r[11]!=null?+r[11]:(+r[10]||0); // unidades confirmadas; si no hay, las solicitadas
 
 // ---- Barra de estado (siempre visible) ----
@@ -2695,8 +2701,8 @@ function livePanel(){
       else if(st==='DISP'){K.disp++;K.dispQ+=+r[10]||0;if(r[4]&&(!K.dispOld||r[4]<K.dispOld))K.dispOld=r[4];}
       else if(st==='BLOQ')K.bloq++;
       else if((st==='TERM'||st==='PROB')&&r[6]&&r[6].startsWith(today)){
-        if(st==='TERM')K.term++;else K.prob++;K.qc+=liveQty(r);K.qs+=+r[10]||0;if(r[6]>=hourAgo)K.hour++;if(!K.last||r[6]>K.last)K.last=r[6];
-        if(r[3]!=null){const u=usr(r[3]);u.done++;if(st==='PROB')u.prob++;if(!u.last||r[6]>u.last)u.last=r[6];}}
+        const pb=liveProb(r);if(pb)K.prob++;else K.term++;K.qc+=liveQty(r);K.qs+=+r[10]||0;if(r[6]>=hourAgo)K.hour++;if(!K.last||r[6]>K.last)K.last=r[6];
+        if(r[3]!=null){const u=usr(r[3]);u.done++;if(pb)u.prob++;if(!u.last||r[6]>u.last)u.last=r[6];}}
     }else if(t!=='PICK'){
       const hoy=(r[4]&&r[4].startsWith(today))||(r[6]&&r[6].startsWith(today))||st==='DISP'||st==='ATEN'||st==='BLOQ';
       if(hoy){const o=O[t]||(O[t]={});o[st]=(o[st]||0)+1;}
@@ -2705,7 +2711,7 @@ function livePanel(){
   const tile=(v,l,s)=>'<div><b>'+v+'</b><span>'+l+'</span>'+(s?'<small>'+s+'</small>':'')+'</div>';
   const users=Object.entries(U).sort((a,b)=>(b[1].aten-a[1].aten)||(b[1].done-a[1].done));
   el.innerHTML='<div class="lvg">'+
-    tile(nf(K.term+K.prob),'Líneas finalizadas hoy',nf(K.prob)+' con incidencia (PROB)')+
+    tile(nf(K.term+K.prob),'Líneas finalizadas hoy',nf(K.prob)+' con incidencia (PROB INCIDENCIA_0)')+
     tile(nf(K.aten),'En curso ahora',nf(K.atenQ)+' unid. · '+users.filter(u=>u[1].aten).length+' pickers')+
     tile(nf(K.disp),'Pendientes (DISP)',nf(K.dispQ)+' unid.'+(K.dispOld?' · la más antigua '+liveHM(K.dispOld):''))+
     tile(nf(K.qc),'Unidades confirmadas hoy','de '+nf(K.qs)+' solicitadas')+
@@ -2742,7 +2748,7 @@ function liveFlush(){
       if(wait>0){if(!LIVE.accTimer)LIVE.accTimer=setTimeout(()=>{LIVE.accTimer=null;liveSchedule();},wait);}
       else{D.acc=false;LIVE.accAt=performance.now();
         const recs=[];for(const r of LIVE.rows.values()){if(!liveIsAcc(r))continue;const ta=new Date(r[5]);if(isNaN(ta))continue;const tf=r[6]?new Date(r[6]):ta;
-          recs.push({id:String(r[0]),cid:r[13]!=null?String(r[13]):'',u:String(r[3]).trim(),ta:ta,tf:isNaN(tf)?ta:tf,loc:r[7],art:String(r[9]),q:liveQty(r),p:r[2]==='PROB'?1:0,ex:r[12]||''});}
+          recs.push({id:String(r[0]),cid:r[13]!=null?String(r[13]):'',u:String(r[3]).trim(),ta:ta,tf:isNaN(tf)?ta:tf,loc:r[7],art:String(r[9]),q:liveQty(r),p:liveProb(r)?1:0,ex:r[12]||''});}
         if(recs.length){const a=accBuild(recs);a.name='Acciones del WMS en vivo (últimos '+LIVE.days+' días)';ACC=a;accChanged();}}
     }
     if(D.panel){D.panel=false;livePanel();}
